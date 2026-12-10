@@ -214,12 +214,12 @@ try{CAR=JSON.parse(localStorage.getItem("icd-careers")||"[]");cur=localStorage.g
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}autoPub()},svC=()=>{try{localStorage.setItem("icd-careers",JSON.stringify(CAR))}catch(e){}};
 function loadCar(id){if(id!="icd"&&!CAR.some(c=>c.id==id))id="icd";cur=id;const cc=CAR.find(c=>c.id==id);useC((cc?cc.courses:ICDL).map(x=>({...x})));KEY=id=="icd"?"icd-app":"icd-app:"+id;st=dflt();
  try{const r=localStorage.getItem(KEY);if(r)st={...st,...JSON.parse(r)};localStorage.setItem("icd-cur",id)}catch(e){}
- build(st.offer||(id=="icd"?DEF:(cc&&cc.offer)||[]));if(id!="icd"&&st.tab!="car")st.tab="hor";res=null}
+ build(st.offer||(id=="icd"?DEF:(cc&&cc.offer)||[]));if(id!="icd"&&!["car","mis","hor"].includes(st.tab))st.tab="hor";res=null}
 const crOf=s=>[...s].reduce((a,i)=>a+M[i].cr,0);
 const can=(id,s)=>{const c=M[id];return c.pre.every(p=>s.has(p))&&(!c.min||crOf(s)>=c.min*TOT)&&(id!="PP"||s.has("VIN"))};
 const $=s=>document.querySelector(s),V=$("#v");
-const TABS=[["perfil","Mi avance"],["mapa","Mapa curricular"],["plan","Plan de semestres"],["hor","Horarios"],["car","Carrera"]];
-function nav(){$("#nav").innerHTML=(cur=="icd"?TABS:TABS.filter(t=>t[0]=="hor"||t[0]=="car")).map(t=>`<button class="${st.tab==t[0]?"on":""}" onclick="st.tab='${t[0]}';save();draw()">${t[1]}</button>`).join("")}
+const TABS=[["perfil","Mi avance"],["mapa","Mapa curricular"],["plan","Plan de semestres"],["hor","Horarios"],["mis","Mis horarios"],["car","Carrera"]];
+function nav(){$("#nav").innerHTML=(cur=="icd"?TABS:TABS.filter(t=>["hor","mis","car"].includes(t[0]))).map(t=>`<button class="${st.tab==t[0]?"on":""}" onclick="st.tab='${t[0]}';save();draw()">${t[1]}</button>`).join("")}
 function prog(){const s=new Set(st.ap),c=crOf(s),p=(c/TOT*100).toFixed(1);
  return `<div class="hero" id="hero"><div class="big">${p}%</div><div><b>${c} de ${TOT} créditos</b><br><span class="muted">${s.size} de ${C.length} materias aprobadas</span>${avg()}<div class="bar"><i style="width:${p}%"></i></div></div></div>`}
 function tog(id){const i=st.ap.indexOf(id);if(i<0&&lkd(id)){toast(ssMsg());return}i<0?st.ap.push(id):st.ap.splice(i,1);save();draw()}
@@ -318,7 +318,39 @@ function hor_old(){const E=elig();if(!pool)pool=new Set(E.map(c=>c.id));
  if(res)h+=res.length?res.map((ch,i)=>`<div class="box"><b>Opción ${i+1}</b> · ${ch.length} materias · ${ch.reduce((s,x)=>s+x.c.cr,0)} créditos<br>${ht(ch)}<div class="row"><button onclick="sv(${i})">Guardar</button></div></div>`).join(""):`<p>No salió ningún horario con esas materias.</p>`;
  if(st.saved.length)h+=`<h2>Horarios guardados</h2>`+st.saved.map((s,i)=>`<div class="box">${ht(s.map(x=>({c:M[x[0]],g:{sec:x[1],t:x[2],nrc:x[3],prof:x[4],sl:SL(x[2])}})))}<div class="row"><button onclick="st.saved.splice(${i},1);save();draw()">Borrar</button></div></div>`).join("");
  return h}
-function sv(i){st.saved.push(res[i].map(x=>[x.c.id,x.g.sec,x.g.t,x.g.nrc||"",x.g.prof||"",x.g.cl||"",x.g.rec||0]));save();draw()}
+function sv(i){const n=res[i].map(x=>[x.c.id,x.g.sec,x.g.t,x.g.nrc||"",x.g.prof||"",x.g.cl||"",x.g.rec||0]);
+ if(st.saved.some(o=>sigOf(o)==sigOf(n))){toast("Ya tienes este horario guardado");return}
+ st.saved.push(n);save();draw();toast("Guardado ✓ · lo ves en “Mis horarios”")}
+const sigOf=a=>a.map(x=>x[0]+":"+x[1]).sort().join(","),isSv=ch=>{const g=sigOf(ch.map(x=>[x.c.id,x.g.sec]));return st.saved.some(o=>sigOf(o)==g)},
+ isLk=i=>!!st.lock&&!!st.saved[i]&&sigOf(st.saved[i])==st.lock,
+ lockedC=()=>{const o=st.saved.find(o=>sigOf(o)==st.lock);return o?o.map(x=>x[0]).filter(id=>M[id]):[]},
+ svCh=o=>o.map(x=>({c:M[x[0]],g:{sec:x[1],t:x[2],nrc:x[3],prof:x[4],cl:x[5],rec:x[6],sl:SL(x[2])}})).filter(x=>x.c),
+ svBtns=i=>isLk(i)?`<button onclick="lockS(${i})">Desbloquear</button>`:`<button class="p" onclick="lockS(${i})">🔒 Inscribir este</button><button onclick="delS(${i})">Borrar</button>`;
+function lockS(i){if(isLk(i)){st.lock=null;toast("Horario desbloqueado")}else{st.lock=sigOf(st.saved[i]);st.lockP=st.lockP??(st.p0||0);toast("Inscrito 🔒 · se usa en el seguimiento y en tu plan")}save();draw()}
+function delS(i){st.saved.splice(i,1);save();draw()}
+function mis(){const o=st.saved.map((_,i)=>i).sort((a,b)=>isLk(b)-isLk(a));
+ return(cur=="icd"?segH():"")+(st.saved.length?`<div class="cards">${o.map(i=>card(svCh(st.saved[i]),i,1)).join("")}</div>`:`<div class="empty"><b>Aún no guardas horarios</b><p>En “Horarios” pulsa Guardar en la opción que te guste.</p></div>`)}
+const perOf=k=>{const m=k%3,y=2027+Math.floor(k/3);return m==0?{n:"Primavera "+y,v:0}:m==1?{n:"Interperiodo "+y,v:1}:{n:"Otoño "+y,v:0}},
+ hoy=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")},
+ lkP=()=>st.lockP??(st.p0||0);
+function segH(){const L=lockedC();let h=`<div class="box"><b>📅 Seguimiento del semestre</b>`;
+ if(!L.length)return h+`<p class="muted">Inscribe (🔒) uno de tus horarios guardados para darle seguimiento.</p></div>`;
+ const dd=st.fin?Math.round((new Date(st.fin+"T00:00")-new Date(hoy()+"T00:00"))/864e5):null,p0=st.p0||0;
+ return h+`<div class="row"><label>Periodo <select onchange="st.lockP=+this.value;save();draw()">${[p0,p0+1,p0+2].filter(k=>st.iv||!perOf(k).v).map(k=>`<option value="${k}" ${k==lkP()?"selected":""}>${perOf(k).n}</option>`).join("")}</select></label>
+ <label>Termina el <input type="date" value="${st.fin||""}" onchange="st.fin=this.value;save();draw()"></label>
+ ${dd==null?"":dd>0?`<span class="muted">Faltan <b>${dd}</b> días</span>`:`<button class="p" onclick="askG(1)">Capturar calificaciones</button>`}</div>
+ <p class="muted">Cursando: ${L.map(id=>M[id].n).join(" · ")}. Al llegar la fecha, la app te pedirá las calificaciones y actualizará tu avance, promedio y plan.</p></div>`}
+var gAsked=false;
+function askG(force){const L=lockedC();if(cur!="icd"||!L.length||!st.fin||st.fin>hoy()||(!force&&gAsked)||$("#gmod"))return;gAsked=true;
+ const d=document.createElement("div");d.id="gmod";d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:grid;place-items:center;padding:16px";
+ d.innerHTML=`<div class="box" style="max-width:440px;width:100%;max-height:85vh;overflow:auto"><b>🎓 Terminó tu ${perOf(lkP()).n}</b><p class="muted">Escribe tus calificaciones finales (0 a 10).</p>${L.map(id=>`<div class="ln" style="justify-content:space-between;align-items:center"><span>${M[id].n}</span><input class="gr" type="number" inputmode="decimal" min="0" max="10" step="0.1" data-id="${id}" value="${st.gr[id]??""}"></div>`).join("")}<div class="row"><button class="p" onclick="closeSem()">Guardar y cerrar semestre</button><button onclick="$('#gmod').remove()">Después</button></div></div>`;
+ document.body.appendChild(d)}
+function closeSem(){const ins=[...document.querySelectorAll("#gmod input")];if(ins.some(i=>i.value===""||isNaN(+i.value))){toast("Llena todas las calificaciones");return}
+ ins.forEach(i=>{const id=i.dataset.id,n=Math.min(10,Math.max(0,Math.round(+i.value*10)/10)),k=st.ap.indexOf(id);st.gr[id]=n;if(n>=PASS){if(k<0)st.ap.push(id)}else if(k>=0)st.ap.splice(k,1)});
+ const P=lkP();(st.hist=st.hist||[]).push({per:perOf(P).n,fin:st.fin,ids:lockedC()});
+ if(!perOf(P).v){st.sem=Math.min(NS,st.sem+1);st.psem=st.sem}
+ st.p0=P+1;st.lockP=null;st.lock=null;st.fin=null;st.px={};save();$("#gmod").remove();draw();toast("Semestre cerrado ✓ avance, promedio y plan actualizados")}
+function pxT(pn,id){const a=(st.px=st.px||{})[pn]=st.px[pn]||[],k=a.indexOf(id);k<0?a.push(id):a.splice(k,1);save();draw()}
 const CL={FCCA001:"FUN",FCCA002:"ALS",FCCA003:"PB",FCCA006:"ALL",FCCA008:"ED",FCCA009:"BD",FCCA011:"IS",FCCA012:"SO",FCCA015:"PRO",FCCA018:"CD",FCCA019:"LF",FCCA020:"PA",FCCA021:"SW",FCCA022:"CI",FCCA023:"MIN",FCCA027:"ADA",FCCA028:"EDI",FCCA029:"LOG",FCCA030:"MD",FGMA001:"FGU",FGMA002:"FGD",FGMA003:"FGP",FGMA004:"ING1",FGMA005:"ING2",FGMA006:"ING3",FGMA007:"ING4",IACD200:"AA",IACD201:"MM",ICDA001:"ICD",ICDA002:"ETI",ICDA250:"ECD",ICDA251:"EAV",ICDA255:"BDA",ICDA259:"DAW"};
 const nz=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
 // Formato por fila: NRC CLAVE NUM MATERIA SECCIÓN DÍAS HHMM-HHMM PROFESOR
@@ -347,10 +379,12 @@ const avg=()=>{const g=st.ap.filter(i=>st.gr[i]!=null);if(!g.length)return"";con
  return `<br><b>Promedio ${m.toFixed(2)}</b> <span class="muted">· ponderado por créditos ${w.toFixed(2)} · ${g.length} materias con calificación</span>`};
 function plan(){const s=new Set(st.ap),out=[],dp={};
  const D=id=>dp[id]??(dp[id]=1+Math.max(0,...C.filter(d=>d.pre.includes(id)).map(d=>D(d.id))));
- const per=k=>{const m=k%3,y=2027+Math.floor(k/3);return m==0?{n:"Primavera "+y,v:0}:m==1?{n:"Interperiodo "+y,v:1}:{n:"Otoño "+y,v:0}};
+ const per=perOf,LK=lockedC().filter(id=>!s.has(id)),LP=lkP(),PX=st.px||{};
  let left=C.filter(c=>!s.has(c.id)),sems=0,ivs=0;
- for(let k=0;left.length&&k<45;k++){const p=per(k);if(p.v&&!st.iv)continue;const cap=p.v?st.capV:st.capS;
-  const el=left.filter(c=>can(c.id,s)).sort((a,b)=>D(b.id)-D(a.id)||a.sem-b.sem||b.cr-a.cr),pick=[];let t=0;
+ for(let k=st.p0||0;left.length&&k<(st.p0||0)+45;k++){const p=per(k);
+  if(LK.length&&k==LP){const pick=LK.map(id=>M[id]);pick.forEach(c=>s.add(c.id));left=left.filter(c=>!s.has(c.id));out.push({p,pick,t:crOf(new Set(LK)),ins:1});p.v?ivs++:sems++;continue}
+  if(p.v&&!st.iv)continue;const cap=p.v?st.capV:st.capS;
+  const el=left.filter(c=>can(c.id,s)&&!(PX[p.n]||[]).includes(c.id)&&!(LK.includes(c.id)&&k<LP)).sort((a,b)=>D(b.id)-D(a.id)||a.sem-b.sem||b.cr-a.cr),pick=[];let t=0;
   for(const c of el)if(t+c.cr<=cap){pick.push(c);t+=c.cr}
   if(!pick.length){if(p.v)continue;break}
   pick.forEach(c=>s.add(c.id));left=left.filter(c=>!s.has(c.id));out.push({p,pick,t});p.v?ivs++:sems++}
@@ -359,8 +393,8 @@ function plan(){const s=new Set(st.ap),out=[],dp={};
  <label><input type="checkbox" ${st.iv?"checked":""} onchange="st.iv=this.checked;save();draw()"> Usar interperiodo</label></div>`;
  if(!left.length)h+=`<div class="hero"><div class="big">${out.length?out[out.length-1].p.n:"—"}</div><div><b>Fin de la carrera</b><br><span class="muted">${sems} semestres${ivs?" y "+ivs+" interperiodos":""} más, si apruebas todo y hay oferta de cada materia.</span></div></div>`;
  else h+=`<div class="box">No se pudo completar el plan con esos límites de créditos.</div>`;
- out.forEach(o=>h+=`<div class="box" style="border-left:6px solid ${o.p.v?"var(--av)":"var(--ac)"}"><b>${o.p.n}</b> · ${o.t} créditos${o.p.v?" · interperiodo":""}<br>${o.pick.map(c=>c.n).join(" · ")}</div>`);
- return h+`<p class="muted">Empieza en primavera 2027, con un interperiodo después de cada primavera. Se suponen aprobadas todas las materias y que cada una se ofrece en todos los periodos. Se priorizan las materias que abren más seriaciones.</p>`}
+ out.forEach(o=>{const x=(PX[o.p.n]||[]).filter(id=>M[id]);h+=`<div class="box" style="border-left:6px solid ${o.p.v?"var(--av)":"var(--ac)"}"><b>${o.p.n}</b> · ${o.t} créditos${o.p.v?" · interperiodo":""}${o.ins?" · 🔒 horario inscrito":""}<div class="chips" style="margin-top:6px">${o.ins?o.pick.map(c=>`<span class="chip">${c.n}</span>`).join(""):o.pick.map(c=>`<button class="chip" title="No la voy a meter" onclick="pxT('${o.p.n}','${c.id}')">${c.n} ✕</button>`).join("")+x.map(id=>`<button class="chip" style="opacity:.6;text-decoration:line-through" title="Volver a incluir" onclick="pxT('${o.p.n}','${id}')">${M[id].n} ↺</button>`).join("")}</div></div>`});
+ return h+`<p class="muted">Toca ✕ en una materia que no vas a meter en ese periodo y el plan se recalcula, incluida la fecha en que terminas. Empieza en ${perOf(st.p0||0).n}, con un interperiodo después de cada primavera. Se suponen aprobadas todas las materias y que cada una se ofrece en todos los periodos. Se priorizan las materias que abren más seriaciones.</p>`}
 const HU=id=>(Math.max(0,C.findIndex(c=>c.id==id))+1)*47%360,ft=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"),fh=m=>(m/60).toFixed(1).replace(/\.0$/,"")+" h";
 let q="",shown=6,ord="variado",stat="";
 const met=ch=>{const D={};ch.forEach(x=>x.g.sl.forEach(s=>(D[s.d]=D[s.d]||[]).push([mn(s.s),mn(s.e)+1])));let gap=0,ex=0,nd=0;
@@ -460,7 +494,7 @@ function car(){let h=`<div class="box"><div class="row"><label>Carrera <select o
  if(0)h+=`<div class="box"><b>Materias de la carrera</b><p class="muted">Las seriaciones que terminan en I, II, III… se dedujeron por el nombre. Revisa semestre, créditos y seriaciones.</p>`+C.map(c=>`<div class="row" style="border-top:1px solid var(--line);margin:0;padding:6px 0"><span style="flex:1 1 230px">${c.n}</span><label class="muted">Sem <input type="number" min="1" max="15" value="${c.sem}" style="width:60px" onchange="ed('${c.id}','sem',this.value)"></label><label class="muted">Cr <input type="number" min="0" max="30" value="${c.cr}" style="width:60px" onchange="ed('${c.id}','cr',this.value)"></label>${c.pre.map(p=>`<button class="chip" onclick="rmP('${c.id}','${p}')">${M[p]?M[p].n:p} ✕</button>`).join("")}<select onchange="addP('${c.id}',this.value)"><option value="">+ seriación</option>${C.filter(x=>x.id!=c.id).map(x=>`<option value="${x.id}">${x.n}</option>`).join("")}</select></div>`).join("")+`</div>`;
  return h}
 const tmo=v=>Array.from({length:18},(_,i)=>(6+i)*60).map(m=>`<option value="${m}" ${v==m?"selected":""}>${ft(m)}</option>`).join("");
-const card=(ch,i,sv)=>{const m=met(ch);return `<div class="card"><div class="card-h"><h3>${sv?"Guardado":"Opción "+(i+1)}</h3><div class="stats"><span><b>${ch.length}</b> materias</span>${cur=="icd"?`<span><b>${m.cr}</b> créditos</span>`:""}<span><b>${m.nd}</b> días</span><span><b>${fh(m.gap)}</b> libres</span><span>salida <b>${ft(m.ex)}</b></span></div></div>${ht(ch)}<div class="card-f"><span class="nrcs">${ch.some(x=>x.g.nrc)?"NRC":"Sección"}: ${ch.map(x=>x.g.nrc||(x.g.cl?x.g.cl+"-":"")+x.g.sec).join(", ")}</span>${sv?`<button class="btn" onclick="st.saved.splice(${i},1);save();draw()">Borrar</button>`:`<button onclick="sv(${i})">Guardar</button>`}</div></div>`};
+const card=(ch,i,sv)=>{const m=met(ch);return `<div class="card"><div class="card-h"><h3>${sv?(isLk(i)?"🔒 Inscrito":"Horario "+(i+1)):"Opción "+(i+1)}</h3><div class="stats"><span><b>${ch.length}</b> materias</span>${cur=="icd"?`<span><b>${m.cr}</b> créditos</span>`:""}<span><b>${m.nd}</b> días</span><span><b>${fh(m.gap)}</b> libres</span><span>salida <b>${ft(m.ex)}</b></span></div></div>${ht(ch)}<div class="card-f"><span class="nrcs">${ch.some(x=>x.g.nrc)?"NRC":"Sección"}: ${ch.map(x=>x.g.nrc||(x.g.cl?x.g.cl+"-":"")+x.g.sec).join(", ")}</span>${sv?svBtns(i):`<button onclick="sv(${i})">${isSv(ch)?"Guardado ✓":"Guardar"}</button>`}</div></div>`};
 function hor(){const E=elig();if(!res)mk();
  const st2=res.length?`<b>${res.length}</b> combinaciones sin empalmes<small>${res[0].length} materias por horario${cur!="icd"&&fS?" · solo "+(fS=="opt"?"optativas":fS+"° semestre"):""}</small>`:"<b>Sin resultados</b>";
  return `<div class="layout"><aside class="panel">
@@ -476,16 +510,16 @@ ${cur!="icd"&&Object.values(G).flat().some(g=>g.rec)?`<label style="display:bloc
 <div class="row"><div class="field"><label>Entrada desde</label><select onchange="rs('from',this.value)">${tmo(st.from)}</select></div><div class="field"><label>Salida hasta</label><select onchange="rs('to',this.value)">${tmo(st.to)}</select></div></div></div></aside>
 <main><div class="tb"><p class="status">${st2}</p><div class="row"><label class="lbl">Ordenar</label><select onchange="ord=this.value;res=null;shown=6;draw()">${[["variado","Variado"],["huecos","Menos horas libres"],["salida","Salida más temprano"],["dias","Menos días de clase"]].map(([v,l])=>`<option value="${v}" ${ord==v?"selected":""}>${l}</option>`).join("")}</select><button class="p" onclick="res=null;shown=6;draw()">Mezclar</button></div></div>
 ${res.length?`<div class="cards">${res.slice(0,shown).map((ch,i)=>card(ch,i)).join("")}</div>${res.length>shown?`<div class="row" style="justify-content:center"><button onclick="shown+=6;draw()">Mostrar más opciones</button></div>`:""}`:`<div class="empty"><b>${E.length?"No hay combinaciones":"No hay materias disponibles"}</b><p>${stat||"Revisa tu avance en la primera pestaña."}</p></div>`}
-${st.saved.length?`<h2 style="margin-top:22px">Horarios guardados</h2><div class="cards">${st.saved.map((s,i)=>card(s.map(x=>({c:M[x[0]],g:{sec:x[1],t:x[2],nrc:x[3],prof:x[4],cl:x[5],rec:x[6],sl:SL(x[2])}})).filter(x=>x.c),i,1)).join("")}</div>`:""}</main></div>`}
+${st.saved.length?`<p class="muted" style="margin-top:18px">Tienes ${st.saved.length} horario(s) guardado(s). <button onclick="st.tab='mis';save();draw()">Ver mis horarios</button></p>`:""}</main></div>`}
 let lastTab=null;
 function draw(){const g=$(".grid"),pn=$(".panel"),sl=$("#sl"),k=lastTab===st.tab?{x:scrollX,y:scrollY,g:g?g.scrollLeft:0,p:pn?pn.scrollTop:0,l:sl?sl.scrollTop:0}:null;
- nav();$("#ttl").textContent=(careers().find(c=>c.id==cur)||{}).name;V.innerHTML=({perfil,mapa,plan,hor,car})[st.tab]();
+ nav();$("#ttl").textContent=(careers().find(c=>c.id==cur)||{}).name;V.innerHTML=({perfil,mapa,plan,hor,car,mis})[st.tab]();
  if(k){scrollTo(k.x,k.y);const g2=$(".grid"),p2=$(".panel"),s2=$("#sl");if(g2)g2.scrollLeft=k.g;if(p2)p2.scrollTop=k.p;if(s2)s2.scrollTop=k.l}
  lastTab=st.tab}
 // ===== Sincronización con GitHub Gist =====
 // ID del gist (parte final de su URL). El token NO va aquí: se guarda en la app, en cada dispositivo.
-const APP_V="v4";var synced=false,apT;
-const GIST_ID="e840a05118336a0caf6be8b99da02769",GIST_FILE="datos.json";
+const APP_V="v5";var synced=false,apT;
+const GIST_ID="PEGA_AQUI_EL_ID_DE_TU_GIST",GIST_FILE="datos.json";
 const tok=()=>{try{return localStorage.getItem("gist-token")||""}catch(e){return""}},
  kOf=id=>id=="icd"?"icd-app":"icd-app:"+id,
  offOf=id=>{try{return(JSON.parse(localStorage.getItem(kOf(id))||"{}")).offer}catch(e){}},
@@ -525,7 +559,7 @@ function gistPanel(){const t=tok();return `<div class="box"><b>Sincronizar con G
 <div class="row">${t?`<span class="muted">Token guardado ✓</span><button onclick="setTok('')">Quitar token</button>`:`<input id="gtk" type="password" autocomplete="off" placeholder="Pega tu token (ghp_… o github_pat_…)" style="flex:1 1 240px"><button onclick="setTok($('#gtk').value.trim())">Guardar token</button>`}</div>
 <div class="row"><button class="p" ${t?"":"disabled"} onclick="pubGist()">Publicar datos al Gist</button><button onclick="syncGist(1)">Buscar actualización</button></div></div>`}
 const _car=car;car=()=>_car()+gistPanel();
-loadCar(cur);draw();syncGist();
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncGist()});addEventListener("focus",()=>syncGist());
+loadCar(cur);draw();syncGist();setTimeout(()=>askG(),900);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){syncGist();setTimeout(()=>askG(),900)}});addEventListener("focus",()=>syncGist());
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
 </script></body></html>

@@ -1,5 +1,5 @@
 // Cambia VERSION cada vez que subas un index.html nuevo a GitHub.
-const VERSION = "v4";
+const VERSION = "v5";
 const CACHE = "mi-carrera-" + VERSION;
 const LOCAL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
